@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 
 	"ec.com/auth"
 	"ec.com/database"
@@ -45,10 +46,34 @@ func jwtError(c *fiber.Ctx, err error) error {
 	})
 }
 
+func resolveStaticDir(name string, candidates ...string) string {
+	for _, candidate := range candidates {
+		if candidate == "" {
+			continue
+		}
+
+		info, err := os.Stat(candidate)
+		if err == nil && info.IsDir() {
+			absolutePath, absErr := filepath.Abs(candidate)
+			if absErr == nil {
+				log.Printf("Static %s served from %s", name, absolutePath)
+				return absolutePath
+			}
+
+			log.Printf("Static %s served from %s", name, candidate)
+			return candidate
+		}
+	}
+
+	fallback := candidates[len(candidates)-1]
+	log.Printf("Static %s fallback path not found, using %s", name, fallback)
+	return fallback
+}
+
 func main() {
 	manager := manage.NewDefaultManager()
 	manager.SetAuthorizeCodeTokenCfg(manage.DefaultAuthorizeCodeTokenCfg)
-	manager.MustTokenStorage(s.NewGormTokenStore(database.DB), nil)
+	manager.MustTokenStorage(s.NewFileTokenStore("oauth_tokens.db"))
 	srv := server.NewDefaultServer(manager)
 	clientStore := store.NewClientStore()
 	manager.MapClientStorage(clientStore)
@@ -108,9 +133,13 @@ func main() {
 	routes.RegistrationRoutes(app)
 	routes.PaymentRoutes(app)
 
-	app.Static("/", "./public")
-	app.Static("/angecies", "./uploads/angecies")
-	app.Static("/storage/agencies", "./storage/agencies")
+	publicDir := resolveStaticDir("public", os.Getenv("PUBLIC_DIR"), "./public", "../public", "/root/public")
+	uploadsDir := resolveStaticDir("uploads", os.Getenv("UPLOADS_DIR"), "./uploads", "../uploads", "/root/uploads")
+	agencyStorageDir := resolveStaticDir("agency-storage", os.Getenv("AGENCY_STORAGE_DIR"), "./storage/agencies", "../storage/agencies", "/root/storage/agencies")
+
+	app.Static("/", publicDir)
+	app.Static("/angecies", filepath.Join(uploadsDir, "angecies"))
+	app.Static("/storage/agencies", agencyStorageDir)
 
 	app.Post("/token", func(c *fiber.Ctx) error {
 		fasthttpadaptor.NewFastHTTPHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -149,7 +178,7 @@ func main() {
 	routes.AgencyRoutes(app)
 	routes.ServiceRoutes(app)
 
-	app.Static("/documents", "./uploads", fiber.Static{
+	app.Static("/documents", uploadsDir, fiber.Static{
 		Browse: true,
 	})
 
