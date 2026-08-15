@@ -72,6 +72,16 @@ type asaasErrorResponse struct {
 	Errors []asaasErrorItem `json:"errors"`
 }
 
+type asaasNotification struct {
+	ID             string `json:"id"`
+	Event          string `json:"event"`
+	ScheduleOffset *int   `json:"scheduleOffset"`
+}
+
+type asaasNotificationList struct {
+	Data []asaasNotification `json:"data"`
+}
+
 type ASAASCreditCardHolderInfo struct {
 	Name          string `json:"name"`
 	Email         string `json:"email"`
@@ -129,6 +139,106 @@ func normalizeBrazilPhoneForASAAS(phone string) string {
 	}
 
 	return normalized
+}
+
+func configureWebsiteCustomerNotifications(customerID string) error {
+	baseURL, token, err := requireASAASConfig()
+	if err != nil {
+		return err
+	}
+
+	url := fmt.Sprintf("%s/v3/customers/%s/notifications", baseURL, customerID)
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("accept", "application/json")
+	req.Header.Set("access_token", token)
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		return err
+	}
+	if err := parseASAASResponseError(res.StatusCode, body); err != nil {
+		return err
+	}
+
+	var notifications asaasNotificationList
+	if err := json.Unmarshal(body, &notifications); err != nil {
+		return err
+	}
+
+	configured := 0
+	for _, notification := range notifications.Data {
+		if !isWebsiteCustomerNotification(notification) {
+			continue
+		}
+		if err := updateWebsiteCustomerNotification(baseURL, token, notification.ID); err != nil {
+			return fmt.Errorf("configure notification %s: %w", notification.Event, err)
+		}
+		configured++
+	}
+
+	if configured == 0 {
+		return errors.New("no matching Asaas customer notifications found")
+	}
+
+	fmt.Printf("Asaas website notifications configured: customer=%s count=%d\n", customerID, configured)
+	return nil
+}
+
+func isWebsiteCustomerNotification(notification asaasNotification) bool {
+	switch notification.Event {
+	case "PAYMENT_CREATED":
+		return true
+	case "PAYMENT_DUEDATE_WARNING", "PAYMENT_OVERDUE":
+		return notification.ScheduleOffset != nil && *notification.ScheduleOffset == 0
+	default:
+		return false
+	}
+}
+
+func updateWebsiteCustomerNotification(baseURL, token, notificationID string) error {
+	data := map[string]interface{}{
+		"enabled":                     true,
+		"emailEnabledForCustomer":     true,
+		"smsEnabledForCustomer":       false,
+		"phoneCallEnabledForCustomer": false,
+		"whatsappEnabledForCustomer":  false,
+		"emailEnabledForProvider":     false,
+		"smsEnabledForProvider":       false,
+	}
+	jsonData, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
+
+	url := fmt.Sprintf("%s/v3/notifications/%s", baseURL, notificationID)
+	req, err := http.NewRequest(http.MethodPut, url, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("accept", "application/json")
+	req.Header.Set("content-type", "application/json")
+	req.Header.Set("access_token", token)
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		return err
+	}
+	return parseASAASResponseError(res.StatusCode, body)
 }
 
 func UpdateCustomer(solicitation m.Solicitation) (m.ASAASCustomer, error) {
@@ -532,6 +642,9 @@ func ChargeWithOptions(solicitation m.Solicitation, billingType string, value fl
 	}
 
 	fmt.Println("CustomerId:", customerId)
+	if err := configureWebsiteCustomerNotifications(customerId); err != nil {
+		fmt.Println("ChargeWebsiteCheckout:notification configuration warning:", err.Error())
+	}
 
 	externalReference := ""
 	if solicitation.ID != uuid.Nil {
@@ -578,7 +691,7 @@ func BillWithOptions(customerId, billingType string, value float64, description 
 	data := map[string]interface{}{
 		"billingType": billingType,
 		"value":       value,
-		"dueDate":     time.Now().Format("2006-01-02"),
+		"dueDate":     time.Now().AddDate(0, 0, 1).Format("2006-01-02"),
 		"description": description,
 		"customer":    customerId,
 	}
