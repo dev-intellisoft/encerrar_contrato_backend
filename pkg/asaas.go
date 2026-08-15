@@ -115,6 +115,22 @@ func parseASAASResponseError(statusCode int, body []byte) error {
 	return nil
 }
 
+func normalizeBrazilPhoneForASAAS(phone string) string {
+	var digits strings.Builder
+	for _, char := range phone {
+		if char >= '0' && char <= '9' {
+			digits.WriteRune(char)
+		}
+	}
+
+	normalized := digits.String()
+	if strings.HasPrefix(normalized, "55") && len(normalized) > 11 {
+		return normalized[2:]
+	}
+
+	return normalized
+}
+
 func UpdateCustomer(solicitation m.Solicitation) (m.ASAASCustomer, error) {
 	ASAASCustomer := m.ASAASCustomer{}
 	baseURL, token, err := requireASAASConfig()
@@ -123,12 +139,13 @@ func UpdateCustomer(solicitation m.Solicitation) (m.ASAASCustomer, error) {
 	}
 
 	url := fmt.Sprintf("%s/v3/customers/%s", baseURL, solicitation.Customer.ASAASID)
+	phone := normalizeBrazilPhoneForASAAS(solicitation.Customer.Phone)
 	data := map[string]interface{}{
 		"name":                 solicitation.Customer.Name,
 		"cpfCnpj":              solicitation.Customer.CPF,
 		"email":                solicitation.Customer.Email,
-		"phone":                solicitation.Customer.Phone,
-		"mobilePhone":          solicitation.Customer.Phone,
+		"phone":                phone,
+		"mobilePhone":          phone,
 		"address":              solicitation.Address.Street,
 		"addressNumber":        solicitation.Address.Number,
 		"complement":           solicitation.Address.Complement,
@@ -189,12 +206,13 @@ func CreateCustomer(solicitation m.Solicitation) (m.ASAASCustomer, error) {
 		return ASAASCustomer, err
 	}
 
+	phone := normalizeBrazilPhoneForASAAS(solicitation.Customer.Phone)
 	data := map[string]interface{}{
 		"name":                 solicitation.Customer.Name,
 		"cpfCnpj":              solicitation.Customer.CPF,
 		"email":                solicitation.Customer.Email,
-		"phone":                solicitation.Customer.Phone,
-		"mobilePhone":          solicitation.Customer.Phone,
+		"phone":                phone,
+		"mobilePhone":          phone,
 		"address":              solicitation.Address.Street,
 		"addressNumber":        solicitation.Address.Number,
 		"complement":           solicitation.Address.Complement,
