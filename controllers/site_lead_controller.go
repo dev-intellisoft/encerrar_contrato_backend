@@ -30,6 +30,12 @@ type siteLeadRequest struct {
 		Email         string `json:"email"`
 		ZipCode       string `json:"zipCode"`
 		AddressNumber string `json:"addressNumber"`
+		Street        string `json:"street"`
+		District      string `json:"district"`
+		City          string `json:"city"`
+		State         string `json:"state"`
+		Complement    string `json:"complement"`
+		PropertyType  string `json:"propertyType"`
 		Provider      string `json:"provider"`
 		Registration  string `json:"registration"`
 		ConsumerUnit  string `json:"consumerUnit"`
@@ -115,6 +121,12 @@ func CreateSiteLead(c *fiber.Ctx) error {
 		Email:          strings.TrimSpace(payload.FormData.Email),
 		ZipCode:        digitsOnly(payload.FormData.ZipCode),
 		AddressNumber:  strings.TrimSpace(payload.FormData.AddressNumber),
+		Street:         strings.TrimSpace(payload.FormData.Street),
+		District:       strings.TrimSpace(payload.FormData.District),
+		City:           strings.TrimSpace(payload.FormData.City),
+		State:          strings.ToUpper(strings.TrimSpace(payload.FormData.State)),
+		Complement:     strings.TrimSpace(payload.FormData.Complement),
+		PropertyType:   strings.TrimSpace(payload.FormData.PropertyType),
 		Provider:       strings.TrimSpace(payload.FormData.Provider),
 		Registration:   strings.TrimSpace(payload.FormData.Registration),
 		ConsumerUnit:   strings.TrimSpace(payload.FormData.ConsumerUnit),
@@ -334,6 +346,9 @@ func validateSiteLeadPayload(payload siteLeadRequest) map[string]string {
 	if strings.TrimSpace(payload.FormData.AddressNumber) == "" {
 		errors["addressNumber"] = "Numero do imovel e obrigatorio"
 	}
+	if strings.TrimSpace(payload.FormData.PropertyType) == "" {
+		errors["propertyType"] = "Tipo do imovel e obrigatorio"
+	}
 	if strings.TrimSpace(payload.Mode) == "" {
 		errors["mode"] = "Tipo de formulario e obrigatorio"
 	}
@@ -399,12 +414,12 @@ func siteLeadToSolicitation(lead models.SiteLead) models.Solicitation {
 			BirthDate: lead.BirthDate,
 		},
 		Address: models.Address{
-			Street:       firstNonEmpty(lead.Provider, "Solicitacao via site"),
+			Street:       firstNonEmpty(lead.Street, "Solicitacao via site"),
 			Number:       firstNonEmpty(lead.AddressNumber, "S/N"),
-			Complement:   "",
-			Neighborhood: "",
-			City:         "",
-			State:        "",
+			Complement:   strings.TrimSpace(strings.Join([]string{lead.PropertyType, lead.Complement}, " ")),
+			Neighborhood: lead.District,
+			City:         lead.City,
+			State:        lead.State,
 			Country:      "Brasil",
 			ZipCode:      lead.ZipCode,
 		},

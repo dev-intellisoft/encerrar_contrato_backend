@@ -25,6 +25,12 @@ type SiteLeadV2 struct {
 	Email             string     `json:"email" gorm:"size:160;index"`
 	ZipCode           string     `json:"zip_code" gorm:"size:16"`
 	AddressNumber     string     `json:"address_number" gorm:"size:32"`
+	Street            string     `json:"street" gorm:"size:180"`
+	District          string     `json:"district" gorm:"size:120"`
+	City              string     `json:"city" gorm:"size:120"`
+	State             string     `json:"state" gorm:"size:2"`
+	Complement        string     `json:"complement" gorm:"size:160"`
+	PropertyType      string     `json:"property_type" gorm:"size:24"`
 	Provider          string     `json:"provider" gorm:"size:120"`
 	Registration      string     `json:"registration" gorm:"size:120"`
 	ConsumerUnit      string     `json:"consumer_unit" gorm:"size:120"`
